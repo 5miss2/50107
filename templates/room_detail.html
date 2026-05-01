@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-door-open"></i> 房间详情 - {{ room.room_number }}</h2>
+    <div>
+        <a href="{{ url_for('main.rooms') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+        {% if current_user.role in ['admin', 'manager'] %}
+        <a href="{{ url_for('main.edit_room', id=room.id) }}" class="btn btn-primary">
+            <i class="bi bi-pencil"></i> 编辑
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-info-circle"></i> 基本信息</h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-borderless">
+                    <tbody>
+                        <tr>
+                            <td><strong>房间号:</strong></td>
+                            <td>{{ room.room_number }}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>楼层:</strong></td>
+                            <td>{{ room.floor }}楼</td>
+                        </tr>
+                        <tr>
+                            <td><strong>房间类型:</strong></td>
+                            <td>
+                                {% if room.room_type == 'single' %}
+                                单人房
+                                {% elif room.room_type == 'double' %}
+                                双人房
+                                {% elif room.room_type == 'suite' %}
+                                套房
+                                {% else %}
+                                {{ room.room_type }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><strong>状态:</strong></td>
+                            <td>
+                                {% if room.status == 'vacant' %}
+                                <span class="badge bg-success">空房</span>
+                                {% elif room.status == 'occupied' %}
+                                <span class="badge bg-info">已入住</span>
+                                {% elif room.status == 'cleaning' %}
+                                <span class="badge bg-warning">清扫中</span>
+                                {% elif room.status == 'maintenance' %}
+                                <span class="badge bg-danger">维修中</span>
+                                {% elif room.status == 'checked' %}
+                                <span class="badge bg-primary">已检查</span>
+                                {% else %}
+                                <span class="badge bg-secondary">{{ room.status }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td><strong>上次清扫:</strong></td>
+                            <td>{{ room.last_cleaned.strftime('%Y-%m-%d %H:%M') if room.last_cleaned else '-' }}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>上次检查:</strong></td>
+                            <td>{{ room.last_checked.strftime('%Y-%m-%d %H:%M') if room.last_checked else '-' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                {% if room.notes %}
+                <div class="alert alert-info">
+                    <strong>备注:</strong> {{ room.notes }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if current_user.role in ['admin', 'manager'] %}
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-gear"></i> 状态管理</h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('main.update_room_status', id=room.id) }}" method="POST">
+                    <div class="mb-3">
+                        <label for="status" class="form-label">更新状态</label>
+                        <select class="form-select" id="status" name="status">
+                            <option value="vacant" {% if room.status == 'vacant' %}selected{% endif %}>空房</option>
+                            <option value="occupied" {% if room.status == 'occupied' %}selected{% endif %}>已入住</option>
+                            <option value="cleaning" {% if room.status == 'cleaning' %}selected{% endif %}>清扫中</option>
+                            <option value="maintenance" {% if room.status == 'maintenance' %}selected{% endif %}>维修中</option>
+                            <option value="checked" {% if room.status == 'checked' %}selected{% endif %}>已检查</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-check2"></i> 更新状态
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-broom"></i> 最近清扫任务</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_tasks %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>任务类型</th>
+                                <th>优先级</th>
+                                <th>状态</th>
+                                <th>清扫员</th>
+                                <th>创建时间</th>
+                                <th>完成时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for task in recent_tasks %}
+                            <tr>
+                                <td>
+                                    {% if task.task_type == 'daily' %}
+                                    日常清扫
+                                    {% elif task.task_type == 'checkout' %}
+                                    退房清扫
+                                    {% elif task.task_type == 'deep' %}
+                                    深度清扫
+                                    {% else %}
+                                    {{ task.task_type }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if task.priority == 'urgent' %}
+                                    <span class="badge bg-danger">紧急</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">普通</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if task.status == 'pending' %}
+                                    <span class="badge bg-warning">待派工</span>
+                                    {% elif task.status == 'assigned' %}
+                                    <span class="badge bg-info">已派工</span>
+                                    {% elif task.status == 'in_progress' %}
+                                    <span class="badge bg-primary">进行中</span>
+                                    {% elif task.status == 'completed' %}
+                                    <span class="badge bg-success">已完成</span>
+                                    {% elif task.status == 'checked' %}
+                                    <span class="badge bg-success">已验收</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ task.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ task.cleaner.name if task.cleaner else '-' }}</td>
+                                <td>{{ task.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ task.completed_at.strftime('%Y-%m-%d %H:%M') if task.completed_at else '-' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无清扫任务记录</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-wrench"></i> 最近维修记录</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_maintenance %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>标题</th>
+                                <th>分类</th>
+                                <th>优先级</th>
+                                <th>状态</th>
+                                <th>维修人员</th>
+                                <th>创建时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for request in recent_maintenance %}
+                            <tr>
+                                <td>{{ request.title }}</td>
+                                <td>
+                                    {% if request.category == 'electrical' %}
+                                    电气
+                                    {% elif request.category == 'plumbing' %}
+                                    管道
+                                    {% elif request.category == 'hvac' %}
+                                    空调
+                                    {% elif request.category == 'furniture' %}
+                                    家具
+                                    {% elif request.category == 'other' %}
+                                    其他
+                                    {% else %}
+                                    {{ request.category }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if request.priority == 'emergency' %}
+                                    <span class="badge bg-danger">紧急</span>
+                                    {% elif request.priority == 'urgent' %}
+                                    <span class="badge bg-warning">高</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">普通</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if request.status == 'pending' %}
+                                    <span class="badge bg-warning">待派工</span>
+                                    {% elif request.status == 'assigned' %}
+                                    <span class="badge bg-info">已派工</span>
+                                    {% elif request.status == 'in_progress' %}
+                                    <span class="badge bg-primary">进行中</span>
+                                    {% elif request.status == 'completed' %}
+                                    <span class="badge bg-success">已完成</span>
+                                    {% elif request.status == 'verified' %}
+                                    <span class="badge bg-success">已验证</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ request.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ request.maintainer.name if request.maintainer else '-' }}</td>
+                                <td>{{ request.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无维修记录</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-check2-square"></i> 最近查房记录</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_checks %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>检查类型</th>
+                                <th>结果</th>
+                                <th>清洁分</th>
+                                <th>维修分</th>
+                                <th>物品分</th>
+                                <th>总分</th>
+                                <th>检查时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for check in recent_checks %}
+                            <tr>
+                                <td>
+                                    {% if check.check_type == 'cleaning_check' %}
+                                    清洁检查
+                                    {% elif check.check_type == 'maintenance_check' %}
+                                    维修检查
+                                    {% elif check.check_type == 'daily_check' %}
+                                    日常检查
+                                    {% else %}
+                                    {{ check.check_type }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if check.status == 'passed' %}
+                                    <span class="badge bg-success">通过</span>
+                                    {% elif check.status == 'failed' %}
+                                    <span class="badge bg-danger">不通过</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ check.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ check.cleanliness_score }}/10</td>
+                                <td>{{ check.maintenance_score }}/10</td>
+                                <td>{{ check.supplies_score }}/10</td>
+                                <td><strong>{{ check.overall_score }}/10</strong></td>
+                                <td>{{ check.checked_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无查房记录</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

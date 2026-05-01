@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-broom"></i> 清扫派工</h2>
+    {% if current_user.role in ['admin', 'manager'] %}
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addTaskModal">
+        <i class="bi bi-plus-circle"></i> 创建任务
+    </button>
+    {% endif %}
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center bg-warning">
+            <div class="card-body">
+                <h6 class="card-title">待派工</h6>
+                <h3 class="card-text">{{ tasks|selectattr('status', 'equalto', 'pending')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-info text-white">
+            <div class="card-body">
+                <h6 class="card-title">已派工</h6>
+                <h3 class="card-text">{{ tasks|selectattr('status', 'equalto', 'assigned')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">进行中</h6>
+                <h3 class="card-text">{{ tasks|selectattr('status', 'equalto', 'in_progress')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-success text-white">
+            <div class="card-body">
+                <h6 class="card-title">已完成</h6>
+                <h3 class="card-text">{{ tasks|selectattr('status', 'equalto', 'completed')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>房间号</th>
+                        <th>任务类型</th>
+                        <th>优先级</th>
+                        <th>状态</th>
+                        <th>清扫员</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in tasks %}
+                    <tr>
+                        <td>{{ task.id }}</td>
+                        <td><strong>{{ task.room.room_number }}</strong></td>
+                        <td>
+                            {% if task.task_type == 'daily' %}
+                            日常清扫
+                            {% elif task.task_type == 'checkout' %}
+                            退房清扫
+                            {% elif task.task_type == 'deep' %}
+                            深度清扫
+                            {% else %}
+                            {{ task.task_type }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if task.priority == 'urgent' %}
+                            <span class="badge bg-danger">紧急</span>
+                            {% else %}
+                            <span class="badge bg-secondary">普通</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if task.status == 'pending' %}
+                            <span class="badge bg-warning">待派工</span>
+                            {% elif task.status == 'assigned' %}
+                            <span class="badge bg-info">已派工</span>
+                            {% elif task.status == 'in_progress' %}
+                            <span class="badge bg-primary">进行中</span>
+                            {% elif task.status == 'completed' %}
+                            <span class="badge bg-success">已完成</span>
+                            {% elif task.status == 'checked' %}
+                            <span class="badge bg-success">已验收</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ task.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ task.cleaner.name if task.cleaner else '-' }}</td>
+                        <td>{{ task.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>
+                            <div class="btn-group">
+                                {% if current_user.role in ['admin', 'manager'] and task.status == 'pending' %}
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignTaskModal{{ task.id }}">
+                                    <i class="bi bi-person-plus"></i> 派工
+                                </button>
+                                {% endif %}
+                                
+                                {% if task.status == 'assigned' and (task.cleaner_id == current_user.id or current_user.role in ['admin', 'manager']) %}
+                                <form action="{{ url_for('main.start_cleaning_task', id=task.id) }}" method="POST" style="display:inline;">
+                                    <button type="submit" class="btn btn-sm btn-outline-info" onclick="return confirm('确定要开始这个任务吗？')">
+                                        <i class="bi bi-play-circle"></i> 开始
+                                    </button>
+                                </form>
+                                {% endif %}
+                                
+                                {% if task.status == 'in_progress' and (task.cleaner_id == current_user.id or current_user.role in ['admin', 'manager']) %}
+                                <form action="{{ url_for('main.complete_cleaning_task', id=task.id) }}" method="POST" style="display:inline;">
+                                    <button type="submit" class="btn btn-sm btn-outline-success" onclick="return confirm('确定要完成这个任务吗？')">
+                                        <i class="bi bi-check-circle"></i> 完成
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if not tasks %}
+        <p class="text-muted text-center py-4">暂无清扫任务</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal fade" id="addTaskModal" tabindex="-1" aria-labelledby="addTaskModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_cleaning_task') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addTaskModalLabel">创建清扫任务</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="room_id" class="form-label">选择房间</label>
+                        <select class="form-select" id="room_id" name="room_id" required>
+                            {% for room in rooms %}
+                            <option value="{{ room.id }}">{{ room.room_number }} - {{ room.room_type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="task_type" class="form-label">任务类型</label>
+                        <select class="form-select" id="task_type" name="task_type" required>
+                            <option value="daily">日常清扫</option>
+                            <option value="checkout">退房清扫</option>
+                            <option value="deep">深度清扫</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="priority" class="form-label">优先级</label>
+                        <select class="form-select" id="priority" name="priority">
+                            <option value="normal">普通</option>
+                            <option value="urgent">紧急</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">创建</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% for task in tasks if task.status == 'pending' %}
+<div class="modal fade" id="assignTaskModal{{ task.id }}" tabindex="-1" aria-labelledby="assignTaskModalLabel{{ task.id }}" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.assign_cleaning_task', id=task.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="assignTaskModalLabel{{ task.id }}">派工 - 房间 {{ task.room.room_number }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="cleaner_id" class="form-label">选择清扫员</label>
+                        <select class="form-select" id="cleaner_id" name="cleaner_id" required>
+                            {% for cleaner in cleaners %}
+                            <option value="{{ cleaner.id }}">{{ cleaner.name }} ({{ cleaner.phone }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">派工</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock %}

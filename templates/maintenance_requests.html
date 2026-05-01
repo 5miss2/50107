@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-wrench"></i> 维修报修</h2>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addRequestModal">
+        <i class="bi bi-plus-circle"></i> 提交报修
+    </button>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center bg-warning">
+            <div class="card-body">
+                <h6 class="card-title">待派工</h6>
+                <h3 class="card-text">{{ requests|selectattr('status', 'equalto', 'pending')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-info text-white">
+            <div class="card-body">
+                <h6 class="card-title">已派工</h6>
+                <h3 class="card-text">{{ requests|selectattr('status', 'equalto', 'assigned')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">进行中</h6>
+                <h3 class="card-text">{{ requests|selectattr('status', 'equalto', 'in_progress')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-success text-white">
+            <div class="card-body">
+                <h6 class="card-title">已完成</h6>
+                <h3 class="card-text">{{ requests|selectattr('status', 'equalto', 'completed')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>房间号</th>
+                        <th>标题</th>
+                        <th>分类</th>
+                        <th>优先级</th>
+                        <th>状态</th>
+                        <th>维修人员</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for request in requests %}
+                    <tr>
+                        <td>{{ request.id }}</td>
+                        <td><strong>{{ request.room.room_number }}</strong></td>
+                        <td>{{ request.title }}</td>
+                        <td>
+                            {% if request.category == 'electrical' %}
+                            电气
+                            {% elif request.category == 'plumbing' %}
+                            管道
+                            {% elif request.category == 'hvac' %}
+                            空调
+                            {% elif request.category == 'furniture' %}
+                            家具
+                            {% elif request.category == 'other' %}
+                            其他
+                            {% else %}
+                            {{ request.category }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if request.priority == 'emergency' %}
+                            <span class="badge bg-danger">紧急</span>
+                            {% elif request.priority == 'urgent' %}
+                            <span class="badge bg-warning">高</span>
+                            {% else %}
+                            <span class="badge bg-secondary">普通</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if request.status == 'pending' %}
+                            <span class="badge bg-warning">待派工</span>
+                            {% elif request.status == 'assigned' %}
+                            <span class="badge bg-info">已派工</span>
+                            {% elif request.status == 'in_progress' %}
+                            <span class="badge bg-primary">进行中</span>
+                            {% elif request.status == 'completed' %}
+                            <span class="badge bg-success">已完成</span>
+                            {% elif request.status == 'verified' %}
+                            <span class="badge bg-success">已验证</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ request.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ request.maintainer.name if request.maintainer else '-' }}</td>
+                        <td>{{ request.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>
+                            <div class="btn-group">
+                                {% if current_user.role in ['admin', 'manager'] and request.status == 'pending' %}
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignRequestModal{{ request.id }}">
+                                    <i class="bi bi-person-plus"></i> 派工
+                                </button>
+                                {% endif %}
+                                
+                                {% if request.status == 'assigned' and (request.maintainer_id == current_user.id or current_user.role in ['admin', 'manager']) %}
+                                <form action="{{ url_for('main.start_maintenance_request', id=request.id) }}" method="POST" style="display:inline;">
+                                    <button type="submit" class="btn btn-sm btn-outline-info" onclick="return confirm('确定要开始这个维修任务吗？')">
+                                        <i class="bi bi-play-circle"></i> 开始
+                                    </button>
+                                </form>
+                                {% endif %}
+                                
+                                {% if request.status == 'in_progress' and (request.maintainer_id == current_user.id or current_user.role in ['admin', 'manager']) %}
+                                <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#completeRequestModal{{ request.id }}">
+                                    <i class="bi bi-check-circle"></i> 完成
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if not requests %}
+        <p class="text-muted text-center py-4">暂无维修报修</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="addRequestModal" tabindex="-1" aria-labelledby="addRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_maintenance_request') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addRequestModalLabel">提交维修报修</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="room_id" class="form-label">选择房间</label>
+                        <select class="form-select" id="room_id" name="room_id" required>
+                            {% for room in rooms %}
+                            <option value="{{ room.id }}">{{ room.room_number }} - {{ room.room_type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="title" class="form-label">标题</label>
+                        <input type="text" class="form-control" id="title" name="title" required placeholder="简要描述问题">
+                    </div>
+                    <div class="mb-3">
+                        <label for="category" class="form-label">分类</label>
+                        <select class="form-select" id="category" name="category" required>
+                            <option value="electrical">电气</option>
+                            <option value="plumbing">管道</option>
+                            <option value="hvac">空调</option>
+                            <option value="furniture">家具</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="priority" class="form-label">优先级</label>
+                        <select class="form-select" id="priority" name="priority">
+                            <option value="normal">普通</option>
+                            <option value="urgent">高</option>
+                            <option value="emergency">紧急</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">详细描述</label>
+                        <textarea class="form-control" id="description" name="description" rows="3" required placeholder="详细描述问题情况"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">提交</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'manager'] %}
+{% for request in requests if request.status == 'pending' %}
+<div class="modal fade" id="assignRequestModal{{ request.id }}" tabindex="-1" aria-labelledby="assignRequestModalLabel{{ request.id }}" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.assign_maintenance_request', id=request.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="assignRequestModalLabel{{ request.id }}">派工 - 房间 {{ request.room.room_number }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="maintainer_id" class="form-label">选择维修人员</label>
+                        <select class="form-select" id="maintainer_id" name="maintainer_id" required>
+                            {% for maintainer in maintainers %}
+                            <option value="{{ maintainer.id }}">{{ maintainer.name }} ({{ maintainer.phone }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">派工</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+
+{% for request in requests if request.status == 'in_progress' %}
+<div class="modal fade" id="completeRequestModal{{ request.id }}" tabindex="-1" aria-labelledby="completeRequestModalLabel{{ request.id }}" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.complete_maintenance_request', id=request.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="completeRequestModalLabel{{ request.id }}">完成维修 - 房间 {{ request.room.room_number }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="actual_cost" class="form-label">实际费用 (元)</label>
+                        <input type="number" class="form-control" id="actual_cost" name="actual_cost" step="0.01" min="0" value="0">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary" onclick="return confirm('确定要完成这个维修任务吗？')">完成</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
