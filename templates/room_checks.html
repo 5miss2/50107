@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-check2-square"></i> 查房验收</h2>
+    {% if current_user.role in ['admin', 'manager'] %}
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCheckModal">
+        <i class="bi bi-plus-circle"></i> 新建查房
+    </button>
+    {% endif %}
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-center bg-success text-white">
+            <div class="card-body">
+                <h6 class="card-title">通过</h6>
+                <h3 class="card-text">{{ checks|selectattr('status', 'equalto', 'passed')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center bg-danger text-white">
+            <div class="card-body">
+                <h6 class="card-title">不通过</h6>
+                <h3 class="card-text">{{ checks|selectattr('status', 'equalto', 'failed')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">总查房次数</h6>
+                <h3 class="card-text">{{ checks|length }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>房间号</th>
+                        <th>检查类型</th>
+                        <th>检查人员</th>
+                        <th>清洁分</th>
+                        <th>维修分</th>
+                        <th>物品分</th>
+                        <th>总分</th>
+                        <th>结果</th>
+                        <th>检查时间</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for check in checks %}
+                    <tr>
+                        <td>{{ check.id }}</td>
+                        <td><strong>{{ check.room.room_number }}</strong></td>
+                        <td>
+                            {% if check.check_type == 'cleaning_check' %}
+                            <span class="badge bg-info">清洁检查</span>
+                            {% elif check.check_type == 'maintenance_check' %}
+                            <span class="badge bg-warning">维修检查</span>
+                            {% elif check.check_type == 'daily_check' %}
+                            <span class="badge bg-secondary">日常检查</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ check.check_type }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ check.checker.name if check.checker else '-' }}</td>
+                        <td>{{ check.cleanliness_score }}/10</td>
+                        <td>{{ check.maintenance_score }}/10</td>
+                        <td>{{ check.supplies_score }}/10</td>
+                        <td><strong>{{ check.overall_score }}/10</strong></td>
+                        <td>
+                            {% if check.status == 'passed' %}
+                            <span class="badge bg-success">通过</span>
+                            {% elif check.status == 'failed' %}
+                            <span class="badge bg-danger">不通过</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ check.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ check.checked_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if not checks %}
+        <p class="text-muted text-center py-4">暂无查房记录</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal fade" id="addCheckModal" tabindex="-1" aria-labelledby="addCheckModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_room_check') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addCheckModalLabel">新建查房验收</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="room_id" class="form-label">选择房间</label>
+                            <select class="form-select" id="room_id" name="room_id" required>
+                                {% for room in rooms %}
+                                <option value="{{ room.id }}">{{ room.room_number }} - {{ room.room_type }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="check_type" class="form-label">检查类型</label>
+                            <select class="form-select" id="check_type" name="check_type" required>
+                                <option value="cleaning_check">清洁检查</option>
+                                <option value="maintenance_check">维修检查</option>
+                                <option value="daily_check">日常检查</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="cleanliness_score" class="form-label">清洁评分 (0-10)</label>
+                            <input type="number" class="form-control" id="cleanliness_score" name="cleanliness_score" min="0" max="10" value="10" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="maintenance_score" class="form-label">维修评分 (0-10)</label>
+                            <input type="number" class="form-control" id="maintenance_score" name="maintenance_score" min="0" max="10" value="10" required>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="supplies_score" class="form-label">物品评分 (0-10)</label>
+                            <input type="number" class="form-control" id="supplies_score" name="supplies_score" min="0" max="10" value="10" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="issues" class="form-label">发现的问题</label>
+                        <textarea class="form-control" id="issues" name="issues" rows="2" placeholder="描述发现的问题（可选）"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="recommendations" class="form-label">改进建议</label>
+                        <textarea class="form-control" id="recommendations" name="recommendations" rows="2" placeholder="改进建议（可选）"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">提交</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
