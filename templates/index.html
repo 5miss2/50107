@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-speedometer2"></i> 仪表盘</h2>
+
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">总房间数</h5>
+                        <h2 class="display-4">{{ rooms_count }}</h2>
+                    </div>
+                    <i class="bi bi-building display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">已入住</h5>
+                        <h2 class="display-4">{{ occupied_rooms }}</h2>
+                    </div>
+                    <i class="bi bi-person-fill display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-info text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">空房</h5>
+                        <h2 class="display-4">{{ vacant_rooms }}</h2>
+                    </div>
+                    <i class="bi bi-door-open display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">清扫中</h5>
+                        <h2 class="display-4">{{ cleaning_rooms }}</h2>
+                    </div>
+                    <i class="bi bi-broom display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-danger text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">维修中</h5>
+                        <h2 class="display-4">{{ maintenance_rooms }}</h2>
+                    </div>
+                    <i class="bi bi-wrench display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-secondary">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">待派清扫</h5>
+                        <h2 class="display-4">{{ pending_tasks }}</h2>
+                    </div>
+                    <i class="bi bi-list-task display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-dark text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">清扫进行中</h5>
+                        <h2 class="display-4">{{ in_progress_tasks }}</h2>
+                    </div>
+                    <i class="bi bi-hourglass-split display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-xl-3 col-md-6 mb-3">
+        <div class="card card-dashboard bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="card-title">待派维修</h5>
+                        <h2 class="display-4">{{ pending_maintenance }}</h2>
+                    </div>
+                    <i class="bi bi-gear display-4 opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="card-title mb-0"><i class="bi bi-clock-history"></i> 最近活动</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_activities %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>房间</th>
+                                <th>服务类型</th>
+                                <th>描述</th>
+                                <th>操作人员</th>
+                                <th>时长</th>
+                                <th>费用</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for activity in recent_activities %}
+                            <tr>
+                                <td>{{ activity.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                <td>{{ activity.room.room_number if activity.room else 'N/A' }}</td>
+                                <td>
+                                    {% if activity.service_type == 'cleaning' %}
+                                    <span class="badge bg-info">清扫</span>
+                                    {% elif activity.service_type == 'maintenance' %}
+                                    <span class="badge bg-warning">维修</span>
+                                    {% elif activity.service_type == 'linen' %}
+                                    <span class="badge bg-success">布草</span>
+                                    {% elif activity.service_type == 'supplies' %}
+                                    <span class="badge bg-primary">物品</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">{{ activity.service_type }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ activity.description }}</td>
+                                <td>{{ activity.user.name if activity.user else 'N/A' }}</td>
+                                <td>{{ activity.duration_minutes }} 分钟</td>
+                                <td>{% if activity.cost > 0 %}¥{{ activity.cost }}{% else %}-{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">暂无活动记录</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

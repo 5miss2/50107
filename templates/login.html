@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block auth_content %}
+<div class="card shadow">
+    <div class="card-header bg-primary text-white text-center">
+        <h3><i class="bi bi-hospital"></i> 酒店客房服务系统</h3>
+        <p class="mb-0">请登录您的账户</p>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('auth.login') }}">
+            <div class="mb-3">
+                <label for="username" class="form-label">用户名</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-person"></i></span>
+                    <input type="text" class="form-control" id="username" name="username" required placeholder="请输入用户名">
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="password" class="form-label">密码</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                    <input type="password" class="form-control" id="password" name="password" required placeholder="请输入密码">
+                </div>
+            </div>
+            <div class="mb-3 form-check">
+                <input type="checkbox" class="form-check-input" id="remember" name="remember">
+                <label class="form-check-label" for="remember">记住我</label>
+            </div>
+            <div class="d-grid">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-box-arrow-in-right"></i> 登录
+                </button>
+            </div>
+        </form>
+    </div>
+    <div class="card-footer text-center text-muted">
+        <small>默认管理员账号: admin / 密码: admin123</small>
+    </div>
+</div>
+{% endblock %}
