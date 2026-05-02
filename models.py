@@ -110,18 +110,59 @@ class MaintenanceRequest(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class ItemCategory(db.Model):
+    __tablename__ = 'item_categories'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    code = db.Column(db.String(20), unique=True, nullable=False)
+    description = db.Column(db.Text)
+    parent_id = db.Column(db.Integer, db.ForeignKey('item_categories.id'))
+    is_active = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    
+    children = db.relationship('ItemCategory', backref=db.backref('parent', remote_side=[id]), lazy='dynamic')
+    items = db.relationship('ItemStock', backref='category_ref', lazy='dynamic')
+
+
 class ItemStock(db.Model):
     __tablename__ = 'item_stocks'
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(50))
-    category = db.Column(db.String(20))  # toiletries, stationery, minibar, cleaning_supplies
-    unit = db.Column(db.String(10))
+    name = db.Column(db.String(100), nullable=False)
+    code = db.Column(db.String(20), unique=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('item_categories.id'))
+    category = db.Column(db.String(30))  # 保留旧字段兼容
+    specification = db.Column(db.String(100))
+    unit = db.Column(db.String(20), default='个')
     stock_quantity = db.Column(db.Integer, default=0)
     min_stock = db.Column(db.Integer, default=20)
+    max_stock = db.Column(db.Integer, default=200)
     price = db.Column(db.Float, default=0)
+    cost_price = db.Column(db.Float, default=0)
+    supplier = db.Column(db.String(100))
+    location = db.Column(db.String(50))
+    is_active = db.Column(db.Boolean, default=True)
+    last_restocked_at = db.Column(db.DateTime)
+    last_checked_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     item_usages = db.relationship('ItemUsage', backref='item', lazy='dynamic')
+    transactions = db.relationship('InventoryTransaction', backref='item', lazy='dynamic')
+
+    @property
+    def stock_status(self):
+        if self.stock_quantity == 0:
+            return 'out_of_stock'
+        elif self.stock_quantity < self.min_stock:
+            return 'low_stock'
+        elif self.stock_quantity > self.max_stock:
+            return 'over_stock'
+        else:
+            return 'normal'
+
+    @property
+    def stock_value(self):
+        return self.stock_quantity * self.cost_price
 
 
 class ItemUsage(db.Model):
@@ -130,10 +171,30 @@ class ItemUsage(db.Model):
     item_id = db.Column(db.Integer, db.ForeignKey('item_stocks.id'))
     room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'))
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
-    quantity = db.Column(db.Integer)
+    quantity = db.Column(db.Integer, nullable=False)
     usage_type = db.Column(db.String(20))  # use, restock, transfer
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class InventoryTransaction(db.Model):
+    __tablename__ = 'inventory_transactions'
+    id = db.Column(db.Integer, primary_key=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('item_stocks.id'), nullable=False)
+    transaction_type = db.Column(db.String(20), nullable=False)  # purchase, sale, usage, transfer, adjustment, return
+    transaction_direction = db.Column(db.String(10), nullable=False)  # in, out
+    quantity = db.Column(db.Integer, nullable=False)
+    before_quantity = db.Column(db.Integer, default=0)
+    after_quantity = db.Column(db.Integer, default=0)
+    unit_price = db.Column(db.Float, default=0)
+    total_amount = db.Column(db.Float, default=0)
+    reference_no = db.Column(db.String(50))
+    operator_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'))
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    operator = db.relationship('User', backref='inventory_transactions')
 
 
 class RoomCheck(db.Model):

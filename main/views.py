@@ -1,7 +1,7 @@
 from flask import render_template, redirect, url_for, flash, request, jsonify
 from flask_login import login_required, current_user
 from . import main
-from models import Room, CleaningTask, MaintenanceRequest, User, RoomCheck, ItemStock, LinenItem, ServiceRecord
+from models import Room, CleaningTask, MaintenanceRequest, User, RoomCheck, ItemStock, ItemCategory, InventoryTransaction, LinenItem, ServiceRecord
 from app import db
 from datetime import datetime, timedelta
 from sqlalchemy import func
@@ -312,33 +312,402 @@ def add_linen_item():
 @main.route('/inventory')
 @login_required
 def inventory():
-    items = ItemStock.query.all()
-    low_stock_items = ItemStock.query.filter(ItemStock.stock_quantity < ItemStock.min_stock).all()
-    return render_template('inventory.html', items=items, low_stock_items=low_stock_items)
+    items = ItemStock.query.filter_by(is_active=True).order_by(ItemStock.created_at.desc()).all()
+    categories = ItemCategory.query.filter_by(is_active=True).all()
+    
+    total_items = ItemStock.query.filter_by(is_active=True).count()
+    low_stock_items = ItemStock.query.filter(
+        ItemStock.is_active == True,
+        ItemStock.stock_quantity < ItemStock.min_stock
+    ).all()
+    out_of_stock_items = ItemStock.query.filter(
+        ItemStock.is_active == True,
+        ItemStock.stock_quantity == 0
+    ).all()
+    over_stock_items = ItemStock.query.filter(
+        ItemStock.is_active == True,
+        ItemStock.stock_quantity > ItemStock.max_stock
+    ).all()
+    
+    total_value = db.session.query(
+        func.sum(ItemStock.stock_quantity * ItemStock.cost_price)
+    ).filter_by(is_active=True).scalar() or 0
+    
+    recent_transactions = InventoryTransaction.query.order_by(
+        InventoryTransaction.created_at.desc()
+    ).limit(20).all()
+    
+    return render_template('inventory.html', 
+                           items=items,
+                           categories=categories,
+                           total_items=total_items,
+                           low_stock_items=low_stock_items,
+                           out_of_stock_items=out_of_stock_items,
+                           over_stock_items=over_stock_items,
+                           total_value=total_value,
+                           recent_transactions=recent_transactions)
 
 
 @main.route('/inventory/add', methods=['POST'])
 @login_required
 def add_inventory_item():
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限添加物品！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
     name = request.form.get('name')
+    code = request.form.get('code')
     category = request.form.get('category')
-    unit = request.form.get('unit')
+    category_id = request.form.get('category_id')
+    specification = request.form.get('specification')
+    unit = request.form.get('unit', '个')
     stock_quantity = int(request.form.get('stock_quantity', 0))
     min_stock = int(request.form.get('min_stock', 20))
+    max_stock = int(request.form.get('max_stock', 200))
     price = float(request.form.get('price', 0))
+    cost_price = float(request.form.get('cost_price', 0))
+    supplier = request.form.get('supplier')
+    location = request.form.get('location')
+    
+    if ItemStock.query.filter_by(code=code).first():
+        flash('物品编码已存在！', 'danger')
+        return redirect(url_for('main.inventory'))
     
     item = ItemStock(
         name=name,
+        code=code,
         category=category,
+        category_id=category_id if category_id else None,
+        specification=specification,
         unit=unit,
         stock_quantity=stock_quantity,
         min_stock=min_stock,
-        price=price
+        max_stock=max_stock,
+        price=price,
+        cost_price=cost_price,
+        supplier=supplier,
+        location=location
     )
     db.session.add(item)
     db.session.commit()
+    
+    if stock_quantity > 0:
+        transaction = InventoryTransaction(
+            item_id=item.id,
+            transaction_type='initial',
+            transaction_direction='in',
+            quantity=stock_quantity,
+            before_quantity=0,
+            after_quantity=stock_quantity,
+            unit_price=cost_price,
+            total_amount=stock_quantity * cost_price,
+            operator_id=current_user.id,
+            notes='初始库存'
+        )
+        db.session.add(transaction)
+        db.session.commit()
+    
     flash('库存物品添加成功！', 'success')
     return redirect(url_for('main.inventory'))
+
+
+@main.route('/inventory/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_inventory_item(id):
+    item = ItemStock.query.get_or_404(id)
+    categories = ItemCategory.query.filter_by(is_active=True).all()
+    
+    if request.method == 'POST':
+        if current_user.role not in ['admin', 'manager']:
+            flash('您没有权限编辑物品！', 'danger')
+            return redirect(url_for('main.inventory'))
+        
+        item.name = request.form.get('name')
+        item.code = request.form.get('code')
+        item.category = request.form.get('category')
+        item.category_id = request.form.get('category_id')
+        item.specification = request.form.get('specification')
+        item.unit = request.form.get('unit', '个')
+        item.min_stock = int(request.form.get('min_stock', 20))
+        item.max_stock = int(request.form.get('max_stock', 200))
+        item.price = float(request.form.get('price', 0))
+        item.cost_price = float(request.form.get('cost_price', 0))
+        item.supplier = request.form.get('supplier')
+        item.location = request.form.get('location')
+        
+        db.session.commit()
+        flash('物品信息更新成功！', 'success')
+        return redirect(url_for('main.inventory'))
+    
+    return render_template('edit_inventory_item.html', item=item, categories=categories)
+
+
+@main.route('/inventory/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_inventory_item(id):
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限删除物品！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item = ItemStock.query.get_or_404(id)
+    item.is_active = False
+    db.session.commit()
+    flash('物品已停用！', 'success')
+    return redirect(url_for('main.inventory'))
+
+
+@main.route('/inventory/stock-in', methods=['POST'])
+@login_required
+def stock_in():
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限执行入库操作！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item_id = request.form.get('item_id')
+    quantity = int(request.form.get('quantity', 0))
+    unit_price = float(request.form.get('unit_price', 0))
+    reference_no = request.form.get('reference_no')
+    notes = request.form.get('notes')
+    
+    if quantity <= 0:
+        flash('入库数量必须大于0！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item = ItemStock.query.get_or_404(item_id)
+    before_quantity = item.stock_quantity
+    after_quantity = before_quantity + quantity
+    
+    item.stock_quantity = after_quantity
+    item.last_restocked_at = datetime.utcnow()
+    
+    transaction = InventoryTransaction(
+        item_id=item.id,
+        transaction_type='purchase',
+        transaction_direction='in',
+        quantity=quantity,
+        before_quantity=before_quantity,
+        after_quantity=after_quantity,
+        unit_price=unit_price,
+        total_amount=quantity * unit_price,
+        reference_no=reference_no,
+        operator_id=current_user.id,
+        notes=notes
+    )
+    db.session.add(transaction)
+    
+    service_record = ServiceRecord(
+        room_id=None,
+        user_id=current_user.id,
+        service_type='supplies',
+        description=f'{item.name} 入库 {quantity} {item.unit}',
+        duration_minutes=0,
+        cost=quantity * unit_price
+    )
+    db.session.add(service_record)
+    
+    db.session.commit()
+    
+    flash(f'{item.name} 入库成功！数量: {quantity} {item.unit}', 'success')
+    return redirect(url_for('main.inventory'))
+
+
+@main.route('/inventory/stock-out', methods=['POST'])
+@login_required
+def stock_out():
+    if current_user.role not in ['admin', 'manager', 'cleaner']:
+        flash('您没有权限执行出库操作！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item_id = request.form.get('item_id')
+    quantity = int(request.form.get('quantity', 0))
+    room_id = request.form.get('room_id')
+    notes = request.form.get('notes')
+    
+    if quantity <= 0:
+        flash('出库数量必须大于0！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item = ItemStock.query.get_or_404(item_id)
+    
+    if item.stock_quantity < quantity:
+        flash(f'库存不足！当前库存: {item.stock_quantity} {item.unit}', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    before_quantity = item.stock_quantity
+    after_quantity = before_quantity - quantity
+    
+    item.stock_quantity = after_quantity
+    
+    transaction = InventoryTransaction(
+        item_id=item.id,
+        transaction_type='usage',
+        transaction_direction='out',
+        quantity=quantity,
+        before_quantity=before_quantity,
+        after_quantity=after_quantity,
+        unit_price=item.cost_price,
+        total_amount=quantity * item.cost_price,
+        operator_id=current_user.id,
+        room_id=room_id if room_id else None,
+        notes=notes
+    )
+    db.session.add(transaction)
+    
+    room = Room.query.get(room_id) if room_id else None
+    service_record = ServiceRecord(
+        room_id=room_id if room_id else None,
+        user_id=current_user.id,
+        service_type='supplies',
+        description=f'{item.name} 出库 {quantity} {item.unit}' + (f' - 房间 {room.room_number}' if room else ''),
+        duration_minutes=0,
+        cost=quantity * item.cost_price
+    )
+    db.session.add(service_record)
+    
+    db.session.commit()
+    
+    flash(f'{item.name} 出库成功！数量: {quantity} {item.unit}', 'success')
+    return redirect(url_for('main.inventory'))
+
+
+@main.route('/inventory/adjust', methods=['POST'])
+@login_required
+def adjust_stock():
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限执行库存调整！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item_id = request.form.get('item_id')
+    new_quantity = int(request.form.get('new_quantity', 0))
+    notes = request.form.get('notes')
+    
+    if new_quantity < 0:
+        flash('库存数量不能为负数！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    item = ItemStock.query.get_or_404(item_id)
+    before_quantity = item.stock_quantity
+    
+    if before_quantity == new_quantity:
+        flash('库存数量未变化！', 'info')
+        return redirect(url_for('main.inventory'))
+    
+    quantity_diff = abs(new_quantity - before_quantity)
+    direction = 'in' if new_quantity > before_quantity else 'out'
+    
+    item.stock_quantity = new_quantity
+    
+    transaction = InventoryTransaction(
+        item_id=item.id,
+        transaction_type='adjustment',
+        transaction_direction=direction,
+        quantity=quantity_diff,
+        before_quantity=before_quantity,
+        after_quantity=new_quantity,
+        unit_price=item.cost_price,
+        total_amount=quantity_diff * item.cost_price,
+        operator_id=current_user.id,
+        notes=notes or '库存调整'
+    )
+    db.session.add(transaction)
+    
+    db.session.commit()
+    
+    flash(f'{item.name} 库存调整成功！从 {before_quantity} 调整为 {new_quantity} {item.unit}', 'success')
+    return redirect(url_for('main.inventory'))
+
+
+@main.route('/inventory/transactions')
+@login_required
+def inventory_transactions():
+    page = request.args.get('page', 1, type=int)
+    item_id = request.args.get('item_id', type=int)
+    transaction_type = request.args.get('type')
+    
+    query = InventoryTransaction.query
+    
+    if item_id:
+        query = query.filter_by(item_id=item_id)
+    if transaction_type:
+        query = query.filter_by(transaction_type=transaction_type)
+    
+    pagination = query.order_by(
+        InventoryTransaction.created_at.desc()
+    ).paginate(page=page, per_page=20, error_out=False)
+    
+    transactions = pagination.items
+    items = ItemStock.query.filter_by(is_active=True).all()
+    
+    return render_template('inventory_transactions.html',
+                           transactions=transactions,
+                           pagination=pagination,
+                           items=items,
+                           item_id=item_id,
+                           transaction_type=transaction_type)
+
+
+@main.route('/inventory/categories')
+@login_required
+def inventory_categories():
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限查看分类管理！', 'danger')
+        return redirect(url_for('main.inventory'))
+    
+    categories = ItemCategory.query.filter_by(is_active=True).all()
+    return render_template('inventory_categories.html', categories=categories)
+
+
+@main.route('/inventory/categories/add', methods=['POST'])
+@login_required
+def add_inventory_category():
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限添加分类！', 'danger')
+        return redirect(url_for('main.inventory_categories'))
+    
+    name = request.form.get('name')
+    code = request.form.get('code')
+    description = request.form.get('description')
+    parent_id = request.form.get('parent_id')
+    
+    if ItemCategory.query.filter_by(code=code).first():
+        flash('分类编码已存在！', 'danger')
+        return redirect(url_for('main.inventory_categories'))
+    
+    category = ItemCategory(
+        name=name,
+        code=code,
+        description=description,
+        parent_id=parent_id if parent_id else None
+    )
+    db.session.add(category)
+    db.session.commit()
+    
+    flash('分类添加成功！', 'success')
+    return redirect(url_for('main.inventory_categories'))
+
+
+@main.route('/inventory/categories/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_inventory_category(id):
+    if current_user.role not in ['admin', 'manager']:
+        flash('您没有权限删除分类！', 'danger')
+        return redirect(url_for('main.inventory_categories'))
+    
+    category = ItemCategory.query.get_or_404(id)
+    
+    if category.items.count() > 0:
+        flash('该分类下还有物品，无法删除！', 'danger')
+        return redirect(url_for('main.inventory_categories'))
+    
+    if category.children.count() > 0:
+        flash('该分类下还有子分类，无法删除！', 'danger')
+        return redirect(url_for('main.inventory_categories'))
+    
+    category.is_active = False
+    db.session.commit()
+    
+    flash('分类已停用！', 'success')
+    return redirect(url_for('main.inventory_categories'))
 
 
 @main.route('/room-checks')

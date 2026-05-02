@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-clock-history"></i> 库存交易记录</h2>
+    <div>
+        <a href="{{ url_for('main.inventory') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回库存管理
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('main.inventory_transactions') }}" class="row g-3">
+            <div class="col-md-4">
+                <label for="item_id" class="form-label">物品筛选</label>
+                <select class="form-select" id="item_id" name="item_id">
+                    <option value="">全部物品</option>
+                    {% for item in items %}
+                    <option value="{{ item.id }}" {% if item_id == item.id %}selected{% endif %}>{{ item.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label for="type" class="form-label">交易类型</label>
+                <select class="form-select" id="type" name="type">
+                    <option value="">全部类型</option>
+                    <option value="purchase" {% if transaction_type == 'purchase' %}selected{% endif %}>采购入库</option>
+                    <option value="usage" {% if transaction_type == 'usage' %}selected{% endif %}>领用出库</option>
+                    <option value="adjustment" {% if transaction_type == 'adjustment' %}selected{% endif %}>库存调整</option>
+                    <option value="initial" {% if transaction_type == 'initial' %}selected{% endif %}>初始库存</option>
+                    <option value="return" {% if transaction_type == 'return' %}selected{% endif %}>退货</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button type="submit" class="btn btn-primary me-2">
+                    <i class="bi bi-search"></i> 查询
+                </button>
+                <a href="{{ url_for('main.inventory_transactions') }}" class="btn btn-outline-secondary">
+                    <i class="bi bi-arrow-repeat"></i> 重置
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>交易时间</th>
+                        <th>物品名称</th>
+                        <th>交易类型</th>
+                        <th>变动方向</th>
+                        <th>变动数量</th>
+                        <th>变动前</th>
+                        <th>变动后</th>
+                        <th>单价</th>
+                        <th>总金额</th>
+                        <th>操作人员</th>
+                        <th>备注</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for trans in transactions %}
+                    <tr>
+                        <td>{{ trans.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                        <td>
+                            {% if trans.item %}
+                            <strong>{{ trans.item.name }}</strong>
+                            <br><small class="text-muted">{{ trans.item.specification or '' }}</small>
+                            {% else %}
+                            <span class="text-muted">物品已删除</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if trans.transaction_type == 'purchase' %}
+                            <span class="badge bg-success">采购入库</span>
+                            {% elif trans.transaction_type == 'usage' %}
+                            <span class="badge bg-danger">领用出库</span>
+                            {% elif trans.transaction_type == 'adjustment' %}
+                            <span class="badge bg-warning">库存调整</span>
+                            {% elif trans.transaction_type == 'initial' %}
+                            <span class="badge bg-secondary">初始库存</span>
+                            {% elif trans.transaction_type == 'return' %}
+                            <span class="badge bg-info">退货</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ trans.transaction_type }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if trans.transaction_direction == 'in' %}
+                            <span class="text-success"><strong>入库</strong></span>
+                            {% else %}
+                            <span class="text-danger"><strong>出库</strong></span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if trans.transaction_direction == 'in' %}
+                            <span class="text-success">+{{ trans.quantity }}</span>
+                            {% else %}
+                            <span class="text-danger">-{{ trans.quantity }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ trans.before_quantity }}</td>
+                        <td>
+                            <strong>{{ trans.after_quantity }}</strong>
+                        </td>
+                        <td>
+                            {% if trans.unit_price > 0 %}
+                            ¥{{ "%.2f"|format(trans.unit_price) }}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if trans.total_amount > 0 %}
+                            ¥{{ "%.2f"|format(trans.total_amount) }}
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                        <td>{{ trans.operator.name if trans.operator else '-' }}</td>
+                        <td>
+                            {% if trans.notes %}
+                            <small class="text-muted">{{ trans.notes }}</small>
+                            {% else %}
+                            -
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="11" class="text-center text-muted py-4">
+                            暂无库存交易记录
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if pagination.pages > 1 %}
+        <nav aria-label="Page navigation" class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('main.inventory_transactions', page=pagination.prev_num, item_id=item_id, type=transaction_type) }}">上一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled">
+                    <span class="page-link">上一页</span>
+                </li>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                    {% if page_num %}
+                        {% if page_num == pagination.page %}
+                        <li class="page-item active">
+                            <span class="page-link">{{ page_num }}</span>
+                        </li>
+                        {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('main.inventory_transactions', page=page_num, item_id=item_id, type=transaction_type) }}">{{ page_num }}</a>
+                        </li>
+                        {% endif %}
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">...</span>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('main.inventory_transactions', page=pagination.next_num, item_id=item_id, type=transaction_type) }}">下一页</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled">
+                    <span class="page-link">下一页</span>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
