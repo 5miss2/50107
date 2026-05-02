@@ -16,7 +16,7 @@
 </div>
 
 <div class="row mb-4">
-    <div class="col-md-3">
+    <div class="col-md-2">
         <div class="card text-center bg-primary text-white">
             <div class="card-body">
                 <h6 class="card-title">物品种类</h6>
@@ -24,24 +24,40 @@
             </div>
         </div>
     </div>
-    <div class="col-md-3">
+    <div class="col-md-2">
         <div class="card text-center bg-danger text-white">
-            <div class="card-body">
-                <h6 class="card-title">库存不足</h6>
-                <h3 class="card-text">{{ low_stock_items|length }}</h3>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card text-center bg-warning">
             <div class="card-body">
                 <h6 class="card-title">缺货</h6>
                 <h3 class="card-text">{{ out_of_stock_items|length }}</h3>
             </div>
         </div>
     </div>
-    <div class="col-md-3">
+    <div class="col-md-2">
+        <div class="card text-center bg-warning">
+            <div class="card-body">
+                <h6 class="card-title">严重不足</h6>
+                <h3 class="card-text">{{ critical_stock_items|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
         <div class="card text-center bg-info text-white">
+            <div class="card-body">
+                <h6 class="card-title">库存不足</h6>
+                <h3 class="card-text">{{ low_stock_items|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">超库存</h6>
+                <h3 class="card-text">{{ over_stock_items|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-success text-white">
             <div class="card-body">
                 <h6 class="card-title">库存总价值</h6>
                 <h3 class="card-text">¥{{ "%.2f"|format(total_value) }}</h3>
@@ -50,20 +66,54 @@
     </div>
 </div>
 
-{% if low_stock_items or out_of_stock_items or over_stock_items %}
+{% if out_of_stock_items %}
+<div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <i class="bi bi-exclamation-octagon"></i> 
+    <strong>紧急预警：缺货！</strong> 
+    有 {{ out_of_stock_items|length }} 种物品已缺货：
+    <strong>
+    {% for item in out_of_stock_items[:5] %}
+        {{ item.name }}
+        {% if not loop.last and loop.index < 5 %}、{% endif %}
+        {% if loop.index == 5 and out_of_stock_items|length > 5 %}...{% endif %}
+    {% endfor %}
+    </strong>
+    ，请立即补货。
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+{% if critical_stock_items %}
 <div class="alert alert-warning alert-dismissible fade show" role="alert">
     <i class="bi bi-exclamation-triangle"></i> 
-    <strong>库存预警！</strong> 
-    {% if out_of_stock_items %}
-    有 {{ out_of_stock_items|length }} 种物品缺货，
-    {% endif %}
-    {% if low_stock_items %}
-    有 {{ low_stock_items|length }} 种物品库存不足，
-    {% endif %}
-    {% if over_stock_items %}
-    有 {{ over_stock_items|length }} 种物品超库存，
-    {% endif %}
-    请及时处理。
+    <strong>严重预警：库存严重不足！</strong> 
+    有 {{ critical_stock_items|length }} 种物品库存低于最低库存的50%：
+    <strong>
+    {% for item in critical_stock_items[:5] %}
+        {{ item.name }}({{ item.stock_quantity }})
+        {% if not loop.last and loop.index < 5 %}、{% endif %}
+        {% if loop.index == 5 and critical_stock_items|length > 5 %}...{% endif %}
+    {% endfor %}
+    </strong>
+    ，请尽快补货。
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+{% if low_stock_items %}
+<div class="alert alert-info alert-dismissible fade show" role="alert">
+    <i class="bi bi-info-circle"></i> 
+    <strong>提示：库存不足</strong> 
+    有 {{ low_stock_items|length }} 种物品库存接近最低阈值，请注意备货。
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+{% if over_stock_items %}
+<div class="alert alert-primary alert-dismissible fade show" role="alert">
+    <i class="bi bi-box"></i> 
+    <strong>提示：超库存</strong> 
+    有 {{ over_stock_items|length }} 种物品库存超过最高阈值，请注意库存积压。
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
 </div>
 {% endif %}
@@ -114,7 +164,7 @@
                 </thead>
                 <tbody>
                     {% for item in items %}
-                    <tr class="{% if item.stock_status == 'out_of_stock' %}table-danger{% elif item.stock_status == 'low_stock' %}table-warning{% elif item.stock_status == 'over_stock' %}table-info{% endif %}">
+                    <tr class="{{ item.stock_row_class }}">
                         <td><small class="text-muted">{{ item.code or '-' }}</small></td>
                         <td><strong>{{ item.name }}</strong></td>
                         <td><small class="text-muted">{{ item.specification or '-' }}</small></td>
@@ -127,23 +177,29 @@
                         </td>
                         <td>{{ item.unit }}</td>
                         <td>
-                            <strong class="{% if item.stock_status == 'out_of_stock' %}text-danger{% elif item.stock_status == 'low_stock' %}text-warning{% endif %}">
-                                {{ item.stock_quantity }}
-                            </strong>
+                            <div class="d-flex flex-column">
+                                <strong class="text-{{ item.stock_status_class }}">
+                                    {{ item.stock_quantity }}
+                                </strong>
+                                <div class="progress" style="height: 4px;">
+                                    <div class="progress-bar bg-{{ item.stock_status_class }}" 
+                                         role="progressbar" 
+                                         style="width: {% if item.min_stock > 0 %}{{ (item.stock_quantity / item.min_stock) * 100 }}{% else %}100{% endif %}%;"
+                                         aria-valuenow="{{ item.stock_quantity }}" 
+                                         aria-valuemin="0" 
+                                         aria-valuemax="{{ item.min_stock }}">
+                                    </div>
+                                </div>
+                                <small class="text-muted">/{{ item.min_stock }}</small>
+                            </div>
                         </td>
                         <td>{{ item.min_stock }}</td>
                         <td>{{ item.max_stock }}</td>
                         <td>¥{{ "%.2f"|format(item.price) }}</td>
                         <td>
-                            {% if item.stock_status == 'out_of_stock' %}
-                            <span class="badge bg-danger">缺货</span>
-                            {% elif item.stock_status == 'low_stock' %}
-                            <span class="badge bg-warning">库存不足</span>
-                            {% elif item.stock_status == 'over_stock' %}
-                            <span class="badge bg-info">超库存</span>
-                            {% else %}
-                            <span class="badge bg-success">正常</span>
-                            {% endif %}
+                            <span class="badge {{ item.stock_status_badge_class }}">
+                                {{ item.stock_status_display }}
+                            </span>
                         </td>
                         <td>
                             <div class="btn-group btn-group-sm">

@@ -316,13 +316,19 @@ def inventory():
     categories = ItemCategory.query.filter_by(is_active=True).all()
     
     total_items = ItemStock.query.filter_by(is_active=True).count()
-    low_stock_items = ItemStock.query.filter(
-        ItemStock.is_active == True,
-        ItemStock.stock_quantity < ItemStock.min_stock
-    ).all()
     out_of_stock_items = ItemStock.query.filter(
         ItemStock.is_active == True,
         ItemStock.stock_quantity == 0
+    ).all()
+    critical_stock_items = ItemStock.query.filter(
+        ItemStock.is_active == True,
+        ItemStock.stock_quantity > 0,
+        ItemStock.stock_quantity < ItemStock.min_stock * 0.5
+    ).all()
+    low_stock_items = ItemStock.query.filter(
+        ItemStock.is_active == True,
+        ItemStock.stock_quantity >= ItemStock.min_stock * 0.5,
+        ItemStock.stock_quantity < ItemStock.min_stock
     ).all()
     over_stock_items = ItemStock.query.filter(
         ItemStock.is_active == True,
@@ -341,6 +347,7 @@ def inventory():
                            items=items,
                            categories=categories,
                            total_items=total_items,
+                           critical_stock_items=critical_stock_items,
                            low_stock_items=low_stock_items,
                            out_of_stock_items=out_of_stock_items,
                            over_stock_items=over_stock_items,

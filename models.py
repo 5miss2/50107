@@ -153,6 +153,8 @@ class ItemStock(db.Model):
     def stock_status(self):
         if self.stock_quantity == 0:
             return 'out_of_stock'
+        elif self.stock_quantity < self.min_stock * 0.5:
+            return 'critical_stock'
         elif self.stock_quantity < self.min_stock:
             return 'low_stock'
         elif self.stock_quantity > self.max_stock:
@@ -161,8 +163,58 @@ class ItemStock(db.Model):
             return 'normal'
 
     @property
+    def stock_status_display(self):
+        status_map = {
+            'out_of_stock': '缺货',
+            'critical_stock': '严重不足',
+            'low_stock': '库存不足',
+            'over_stock': '超库存',
+            'normal': '正常'
+        }
+        return status_map.get(self.stock_status, '正常')
+
+    @property
+    def stock_status_class(self):
+        class_map = {
+            'out_of_stock': 'danger',
+            'critical_stock': 'warning',
+            'low_stock': 'info',
+            'over_stock': 'primary',
+            'normal': 'success'
+        }
+        return class_map.get(self.stock_status, 'success')
+
+    @property
+    def stock_status_badge_class(self):
+        class_map = {
+            'out_of_stock': 'bg-danger',
+            'critical_stock': 'bg-warning text-dark',
+            'low_stock': 'bg-info',
+            'over_stock': 'bg-primary',
+            'normal': 'bg-success'
+        }
+        return class_map.get(self.stock_status, 'bg-success')
+
+    @property
+    def stock_row_class(self):
+        class_map = {
+            'out_of_stock': 'table-danger',
+            'critical_stock': 'table-warning',
+            'low_stock': 'table-info',
+            'over_stock': 'table-primary',
+            'normal': ''
+        }
+        return class_map.get(self.stock_status, '')
+
+    @property
     def stock_value(self):
         return self.stock_quantity * self.cost_price
+
+    @property
+    def stock_remaining_ratio(self):
+        if self.min_stock == 0:
+            return 1.0
+        return self.stock_quantity / self.min_stock
 
 
 class ItemUsage(db.Model):
