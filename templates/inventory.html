@@ -1,0 +1,501 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-box-seam"></i> 物品补充管理</h2>
+    <div class="btn-group">
+        {% if current_user.role in ['admin', 'manager'] %}
+        <a href="{{ url_for('main.inventory_categories') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-tags"></i> 分类管理
+        </a>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addItemModal">
+            <i class="bi bi-plus-circle"></i> 添加物品
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">物品种类</h6>
+                <h3 class="card-text">{{ total_items }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-danger text-white">
+            <div class="card-body">
+                <h6 class="card-title">库存不足</h6>
+                <h3 class="card-text">{{ low_stock_items|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-warning">
+            <div class="card-body">
+                <h6 class="card-title">缺货</h6>
+                <h3 class="card-text">{{ out_of_stock_items|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center bg-info text-white">
+            <div class="card-body">
+                <h6 class="card-title">库存总价值</h6>
+                <h3 class="card-text">¥{{ "%.2f"|format(total_value) }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if low_stock_items or out_of_stock_items or over_stock_items %}
+<div class="alert alert-warning alert-dismissible fade show" role="alert">
+    <i class="bi bi-exclamation-triangle"></i> 
+    <strong>库存预警！</strong> 
+    {% if out_of_stock_items %}
+    有 {{ out_of_stock_items|length }} 种物品缺货，
+    {% endif %}
+    {% if low_stock_items %}
+    有 {{ low_stock_items|length }} 种物品库存不足，
+    {% endif %}
+    {% if over_stock_items %}
+    有 {{ over_stock_items|length }} 种物品超库存，
+    {% endif %}
+    请及时处理。
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
+
+<div class="card mb-4">
+    <div class="card-header">
+        <h5 class="card-title mb-0"><i class="bi bi-arrow-left-right"></i> 快捷操作</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-4 mb-2">
+                <button type="button" class="btn btn-success w-100" data-bs-toggle="modal" data-bs-target="#stockInModal">
+                    <i class="bi bi-plus-circle"></i> 物品入库
+                </button>
+            </div>
+            <div class="col-md-4 mb-2">
+                <button type="button" class="btn btn-danger w-100" data-bs-toggle="modal" data-bs-target="#stockOutModal">
+                    <i class="bi bi-dash-circle"></i> 物品出库
+                </button>
+            </div>
+            <div class="col-md-4 mb-2">
+                <a href="{{ url_for('main.inventory_transactions') }}" class="btn btn-outline-secondary w-100">
+                    <i class="bi bi-clock-history"></i> 库存记录
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover" id="inventoryTable">
+                <thead>
+                    <tr>
+                        <th>编码</th>
+                        <th>物品名称</th>
+                        <th>规格</th>
+                        <th>分类</th>
+                        <th>单位</th>
+                        <th>库存数量</th>
+                        <th>最低库存</th>
+                        <th>最高库存</th>
+                        <th>售价</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr class="{% if item.stock_status == 'out_of_stock' %}table-danger{% elif item.stock_status == 'low_stock' %}table-warning{% elif item.stock_status == 'over_stock' %}table-info{% endif %}">
+                        <td><small class="text-muted">{{ item.code or '-' }}</small></td>
+                        <td><strong>{{ item.name }}</strong></td>
+                        <td><small class="text-muted">{{ item.specification or '-' }}</small></td>
+                        <td>
+                            {% if item.category_ref %}
+                            <span class="badge bg-info">{{ item.category_ref.name }}</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ item.category }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ item.unit }}</td>
+                        <td>
+                            <strong class="{% if item.stock_status == 'out_of_stock' %}text-danger{% elif item.stock_status == 'low_stock' %}text-warning{% endif %}">
+                                {{ item.stock_quantity }}
+                            </strong>
+                        </td>
+                        <td>{{ item.min_stock }}</td>
+                        <td>{{ item.max_stock }}</td>
+                        <td>¥{{ "%.2f"|format(item.price) }}</td>
+                        <td>
+                            {% if item.stock_status == 'out_of_stock' %}
+                            <span class="badge bg-danger">缺货</span>
+                            {% elif item.stock_status == 'low_stock' %}
+                            <span class="badge bg-warning">库存不足</span>
+                            {% elif item.stock_status == 'over_stock' %}
+                            <span class="badge bg-info">超库存</span>
+                            {% else %}
+                            <span class="badge bg-success">正常</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                {% if current_user.role in ['admin', 'manager'] %}
+                                <a href="{{ url_for('main.edit_inventory_item', id=item.id) }}" class="btn btn-outline-primary" title="编辑">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                {% endif %}
+                                <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#quickStockInModal{{ item.id }}" title="入库">
+                                    <i class="bi bi-plus"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#quickStockOutModal{{ item.id }}" title="出库">
+                                    <i class="bi bi-dash"></i>
+                                </button>
+                                {% if current_user.role in ['admin', 'manager'] %}
+                                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#adjustModal{{ item.id }}" title="调整">
+                                    <i class="bi bi-sliders"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if not items %}
+        <p class="text-muted text-center py-4">暂无库存物品</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if recent_transactions %}
+<div class="card mt-4">
+    <div class="card-header">
+        <h5 class="card-title mb-0"><i class="bi bi-clock-history"></i> 最近库存变动</h5>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th>时间</th>
+                        <th>物品</th>
+                        <th>类型</th>
+                        <th>数量</th>
+                        <th>变动前</th>
+                        <th>变动后</th>
+                        <th>操作人员</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for trans in recent_transactions %}
+                    <tr>
+                        <td>{{ trans.created_at.strftime('%m-%d %H:%M') }}</td>
+                        <td>{{ trans.item.name if trans.item else '-' }}</td>
+                        <td>
+                            {% if trans.transaction_type == 'purchase' %}
+                            <span class="badge bg-success">采购入库</span>
+                            {% elif trans.transaction_type == 'usage' %}
+                            <span class="badge bg-danger">领用出库</span>
+                            {% elif trans.transaction_type == 'adjustment' %}
+                            <span class="badge bg-warning">库存调整</span>
+                            {% elif trans.transaction_type == 'initial' %}
+                            <span class="badge bg-secondary">初始库存</span>
+                            {% elif trans.transaction_type == 'return' %}
+                            <span class="badge bg-info">退货</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ trans.transaction_type }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if trans.transaction_direction == 'in' %}
+                            <span class="text-success">+{{ trans.quantity }}</span>
+                            {% else %}
+                            <span class="text-danger">-{{ trans.quantity }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ trans.before_quantity }}</td>
+                        <td>{{ trans.after_quantity }}</td>
+                        <td>{{ trans.operator.name if trans.operator else '-' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal fade" id="addItemModal" tabindex="-1" aria-labelledby="addItemModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_inventory_item') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addItemModalLabel">添加库存物品</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="name" class="form-label">物品名称 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="name" name="name" required placeholder="例如: 清扬男士洗发水">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="code" class="form-label">物品编码</label>
+                            <input type="text" class="form-control" id="code" name="code" placeholder="例如: ITEM001">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="specification" class="form-label">规格</label>
+                            <input type="text" class="form-control" id="specification" name="specification" placeholder="例如: 50ml">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="unit" class="form-label">单位 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="unit" name="unit" value="个" required placeholder="例如: 瓶、个、套">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="category" class="form-label">分类 <span class="text-danger">*</span></label>
+                            <select class="form-select" id="category" name="category" required>
+                                <option value="toiletries">洗浴用品</option>
+                                <option value="stationery">文具用品</option>
+                                <option value="minibar">迷你吧</option>
+                                <option value="cleaning_supplies">清洁用品</option>
+                                <option value="maintenance">维修耗材</option>
+                                <option value="office">办公用品</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="stock_quantity" class="form-label">初始库存</label>
+                            <input type="number" class="form-control" id="stock_quantity" name="stock_quantity" min="0" value="0">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="cost_price" class="form-label">成本价 (元)</label>
+                            <input type="number" class="form-control" id="cost_price" name="cost_price" step="0.01" min="0" value="0">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="min_stock" class="form-label">最低库存</label>
+                            <input type="number" class="form-control" id="min_stock" name="min_stock" min="0" value="20">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="max_stock" class="form-label">最高库存</label>
+                            <input type="number" class="form-control" id="max_stock" name="max_stock" min="0" value="200">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="price" class="form-label">售价 (元)</label>
+                            <input type="number" class="form-control" id="price" name="price" step="0.01" min="0" value="0">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="supplier" class="form-label">供应商</label>
+                            <input type="text" class="form-control" id="supplier" name="supplier" placeholder="供应商名称">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="location" class="form-label">存放位置</label>
+                            <input type="text" class="form-control" id="location" name="location" placeholder="例如: A-01-01">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="modal fade" id="stockInModal" tabindex="-1" aria-labelledby="stockInModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.stock_in') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="stockInModalLabel">物品入库</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="stockIn_item_id" class="form-label">选择物品 <span class="text-danger">*</span></label>
+                        <select class="form-select" id="stockIn_item_id" name="item_id" required>
+                            {% for item in items %}
+                            <option value="{{ item.id }}">{{ item.name }} (当前库存: {{ item.stock_quantity }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockIn_quantity" class="form-label">入库数量 <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="stockIn_quantity" name="quantity" min="1" value="1" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockIn_unit_price" class="form-label">单价 (元)</label>
+                        <input type="number" class="form-control" id="stockIn_unit_price" name="unit_price" step="0.01" min="0" value="0">
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockIn_reference_no" class="form-label">参考单号</label>
+                        <input type="text" class="form-control" id="stockIn_reference_no" name="reference_no" placeholder="采购单号等">
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockIn_notes" class="form-label">备注</label>
+                        <textarea class="form-control" id="stockIn_notes" name="notes" rows="2" placeholder="可选"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-success">确认入库</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="stockOutModal" tabindex="-1" aria-labelledby="stockOutModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.stock_out') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="stockOutModalLabel">物品出库</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="stockOut_item_id" class="form-label">选择物品 <span class="text-danger">*</span></label>
+                        <select class="form-select" id="stockOut_item_id" name="item_id" required>
+                            {% for item in items %}
+                            <option value="{{ item.id }}">{{ item.name }} (当前库存: {{ item.stock_quantity }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockOut_quantity" class="form-label">出库数量 <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="stockOut_quantity" name="quantity" min="1" value="1" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockOut_room_id" class="form-label">使用房间 (可选)</label>
+                        <select class="form-select" id="stockOut_room_id" name="room_id">
+                            <option value="">无</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="stockOut_notes" class="form-label">备注</label>
+                        <textarea class="form-control" id="stockOut_notes" name="notes" rows="2" placeholder="可选"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-danger">确认出库</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% for item in items %}
+<div class="modal fade" id="quickStockInModal{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.stock_in') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">快速入库 - {{ item.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">当前库存: <strong>{{ item.stock_quantity }} {{ item.unit }}</strong></p>
+                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                    <div class="mb-3">
+                        <label class="form-label">入库数量</label>
+                        <input type="number" class="form-control" name="quantity" min="1" value="1" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">单价 (元)</label>
+                        <input type="number" class="form-control" name="unit_price" step="0.01" min="0" value="{{ item.cost_price }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-success">确认入库</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="quickStockOutModal{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.stock_out') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">快速出库 - {{ item.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">当前库存: <strong>{{ item.stock_quantity }} {{ item.unit }}</strong></p>
+                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                    <div class="mb-3">
+                        <label class="form-label">出库数量</label>
+                        <input type="number" class="form-control" name="quantity" min="1" max="{{ item.stock_quantity }}" value="1" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" name="notes" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-danger">确认出库</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal fade" id="adjustModal{{ item.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.adjust_stock') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">库存调整 - {{ item.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">当前库存: <strong>{{ item.stock_quantity }} {{ item.unit }}</strong></p>
+                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                    <div class="mb-3">
+                        <label class="form-label">调整后数量</label>
+                        <input type="number" class="form-control" name="new_quantity" min="0" value="{{ item.stock_quantity }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">调整原因 <span class="text-danger">*</span></label>
+                        <textarea class="form-control" name="notes" rows="2" required placeholder="请说明调整原因"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-warning">确认调整</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

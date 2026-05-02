@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-tags"></i> 分类管理</h2>
+    <div class="btn-group">
+        <a href="{{ url_for('main.inventory') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回库存管理
+        </a>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
+            <i class="bi bi-plus-circle"></i> 添加分类
+        </button>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>分类名称</th>
+                                <th>分类编码</th>
+                                <th>描述</th>
+                                <th>上级分类</th>
+                                <th>物品数量</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cat in categories %}
+                            <tr>
+                                <td><strong>{{ cat.name }}</strong></td>
+                                <td><code class="text-muted">{{ cat.code }}</code></td>
+                                <td>{{ cat.description or '-' }}</td>
+                                <td>
+                                    {% if cat.parent %}
+                                    <span class="badge bg-secondary">{{ cat.parent.name }}</span>
+                                    {% else %}
+                                    <span class="text-muted">顶级分类</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ cat.items.count() }}</td>
+                                <td>
+                                    {% if cat.is_active %}
+                                    <span class="badge bg-success">启用</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">停用</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        {% if cat.items.count() == 0 and cat.children.count() == 0 %}
+                                        <form action="{{ url_for('main.delete_inventory_category', id=cat.id) }}" method="POST" style="display:inline;" onsubmit="return confirm('确定要停用这个分类吗？')">
+                                            <button type="submit" class="btn btn-outline-danger" title="停用">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                        {% else %}
+                                        <span class="text-muted" title="该分类下还有物品或子分类，无法停用">
+                                            <i class="bi bi-lock"></i>
+                                        </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">
+                                    暂无分类
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addCategoryModal" tabindex="-1" aria-labelledby="addCategoryModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_inventory_category') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addCategoryModalLabel">添加分类</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">分类名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="name" name="name" required placeholder="例如: 洗浴用品">
+                    </div>
+                    <div class="mb-3">
+                        <label for="code" class="form-label">分类编码 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="code" name="code" required placeholder="例如: toiletries">
+                    </div>
+                    <div class="mb-3">
+                        <label for="parent_id" class="form-label">上级分类</label>
+                        <select class="form-select" id="parent_id" name="parent_id">
+                            <option value="">无 (顶级分类)</option>
+                            {% for cat in categories if not cat.parent %}
+                            <option value="{{ cat.id }}">{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="description" class="form-label">描述</label>
+                        <textarea class="form-control" id="description" name="description" rows="2" placeholder="分类描述（可选）"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

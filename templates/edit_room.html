@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-pencil"></i> 编辑房间 - {{ room.room_number }}</h2>
+    <div>
+        <a href="{{ url_for('main.room_detail', id=room.id) }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回详情
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form action="{{ url_for('main.edit_room', id=room.id) }}" method="POST">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="room_number" class="form-label">房间号</label>
+                    <input type="text" class="form-control" id="room_number" name="room_number" value="{{ room.room_number }}" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="floor" class="form-label">楼层</label>
+                    <input type="number" class="form-control" id="floor" name="floor" value="{{ room.floor }}" required>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="room_type" class="form-label">房间类型</label>
+                    <select class="form-select" id="room_type" name="room_type" required>
+                        <option value="single" {% if room.room_type == 'single' %}selected{% endif %}>单人房</option>
+                        <option value="double" {% if room.room_type == 'double' %}selected{% endif %}>双人房</option>
+                        <option value="suite" {% if room.room_type == 'suite' %}selected{% endif %}>套房</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="status" class="form-label">状态</label>
+                    <select class="form-select" id="status" name="status" required>
+                        <option value="vacant" {% if room.status == 'vacant' %}selected{% endif %}>空房</option>
+                        <option value="occupied" {% if room.status == 'occupied' %}selected{% endif %}>已入住</option>
+                        <option value="cleaning" {% if room.status == 'cleaning' %}selected{% endif %}>清扫中</option>
+                        <option value="maintenance" {% if room.status == 'maintenance' %}selected{% endif %}>维修中</option>
+                        <option value="checked" {% if room.status == 'checked' %}selected{% endif %}>已检查</option>
+                    </select>
+                </div>
+            </div>
+            <div class="mb-3">
+                <label for="notes" class="form-label">备注</label>
+                <textarea class="form-control" id="notes" name="notes" rows="3">{{ room.notes if room.notes else '' }}</textarea>
+            </div>
+            <div class="d-flex justify-content-end">
+                <a href="{{ url_for('main.room_detail', id=room.id) }}" class="btn btn-secondary me-2">
+                    <i class="bi bi-x-circle"></i> 取消
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check2"></i> 保存更改
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

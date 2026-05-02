@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-pencil"></i> 编辑物品 - {{ item.name }}</h2>
+    <div>
+        <a href="{{ url_for('main.inventory') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回列表
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form action="{{ url_for('main.edit_inventory_item', id=item.id) }}" method="POST">
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="name" class="form-label">物品名称 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="name" name="name" value="{{ item.name }}" required>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="code" class="form-label">物品编码</label>
+                    <input type="text" class="form-control" id="code" name="code" value="{{ item.code or '' }}">
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="specification" class="form-label">规格</label>
+                    <input type="text" class="form-control" id="specification" name="specification" value="{{ item.specification or '' }}">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="unit" class="form-label">单位 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="unit" name="unit" value="{{ item.unit }}" required>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="category" class="form-label">分类</label>
+                    <select class="form-select" id="category" name="category">
+                        <option value="toiletries" {% if item.category == 'toiletries' %}selected{% endif %}>洗浴用品</option>
+                        <option value="stationery" {% if item.category == 'stationery' %}selected{% endif %}>文具用品</option>
+                        <option value="minibar" {% if item.category == 'minibar' %}selected{% endif %}>迷你吧</option>
+                        <option value="cleaning_supplies" {% if item.category == 'cleaning_supplies' %}selected{% endif %}>清洁用品</option>
+                        <option value="maintenance" {% if item.category == 'maintenance' %}selected{% endif %}>维修耗材</option>
+                        <option value="office" {% if item.category == 'office' %}selected{% endif %}>办公用品</option>
+                    </select>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="min_stock" class="form-label">最低库存</label>
+                    <input type="number" class="form-control" id="min_stock" name="min_stock" min="0" value="{{ item.min_stock }}">
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="max_stock" class="form-label">最高库存</label>
+                    <input type="number" class="form-control" id="max_stock" name="max_stock" min="0" value="{{ item.max_stock }}">
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label for="price" class="form-label">售价 (元)</label>
+                    <input type="number" class="form-control" id="price" name="price" step="0.01" min="0" value="{{ item.price }}">
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label for="cost_price" class="form-label">成本价 (元)</label>
+                    <input type="number" class="form-control" id="cost_price" name="cost_price" step="0.01" min="0" value="{{ item.cost_price }}">
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label class="form-label">当前库存</label>
+                    <input type="text" class="form-control" value="{{ item.stock_quantity }}" disabled>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label for="supplier" class="form-label">供应商</label>
+                    <input type="text" class="form-control" id="supplier" name="supplier" value="{{ item.supplier or '' }}">
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label for="location" class="form-label">存放位置</label>
+                    <input type="text" class="form-control" id="location" name="location" value="{{ item.location or '' }}">
+                </div>
+            </div>
+            <div class="card mb-4 bg-light">
+                <div class="card-body">
+                    <h6 class="card-title">库存信息</h6>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <strong>当前库存:</strong> {{ item.stock_quantity }} {{ item.unit }}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>库存状态:</strong> 
+                            {% if item.stock_status == 'out_of_stock' %}
+                            <span class="badge bg-danger">缺货</span>
+                            {% elif item.stock_status == 'low_stock' %}
+                            <span class="badge bg-warning">库存不足</span>
+                            {% elif item.stock_status == 'over_stock' %}
+                            <span class="badge bg-info">超库存</span>
+                            {% else %}
+                            <span class="badge bg-success">正常</span>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>库存价值:</strong> ¥{{ "%.2f"|format(item.stock_value) }}
+                        </div>
+                        <div class="col-md-3">
+                            <strong>最后入库:</strong> 
+                            {{ item.last_restocked_at.strftime('%Y-%m-%d %H:%M') if item.last_restocked_at else '-' }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex justify-content-end">
+                <a href="{{ url_for('main.inventory') }}" class="btn btn-secondary me-2">
+                    <i class="bi bi-x-circle"></i> 取消
+                </a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check2"></i> 保存更改
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

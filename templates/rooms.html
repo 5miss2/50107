@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-door-open"></i> 房态管理</h2>
+    {% if current_user.role in ['admin', 'manager'] %}
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addRoomModal">
+        <i class="bi bi-plus-circle"></i> 添加房间
+    </button>
+    {% endif %}
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-2">
+        <div class="card text-center bg-light">
+            <div class="card-body">
+                <h6 class="card-title">全部房间</h6>
+                <h3 class="card-text">{{ rooms|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-success text-white">
+            <div class="card-body">
+                <h6 class="card-title">空房</h6>
+                <h3 class="card-text">{{ rooms|selectattr('status', 'equalto', 'vacant')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-info text-white">
+            <div class="card-body">
+                <h6 class="card-title">已入住</h6>
+                <h3 class="card-text">{{ rooms|selectattr('status', 'equalto', 'occupied')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-warning text-white">
+            <div class="card-body">
+                <h6 class="card-title">清扫中</h6>
+                <h3 class="card-text">{{ rooms|selectattr('status', 'equalto', 'cleaning')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-danger text-white">
+            <div class="card-body">
+                <h6 class="card-title">维修中</h6>
+                <h3 class="card-text">{{ rooms|selectattr('status', 'equalto', 'maintenance')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2">
+        <div class="card text-center bg-primary text-white">
+            <div class="card-body">
+                <h6 class="card-title">已检查</h6>
+                <h3 class="card-text">{{ rooms|selectattr('status', 'equalto', 'checked')|list|length }}</h3>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>房间号</th>
+                        <th>楼层</th>
+                        <th>房间类型</th>
+                        <th>状态</th>
+                        <th>上次清扫</th>
+                        <th>上次检查</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for room in rooms %}
+                    <tr>
+                        <td><strong>{{ room.room_number }}</strong></td>
+                        <td>{{ room.floor }}楼</td>
+                        <td>
+                            {% if room.room_type == 'single' %}
+                            单人房
+                            {% elif room.room_type == 'double' %}
+                            双人房
+                            {% elif room.room_type == 'suite' %}
+                            套房
+                            {% else %}
+                            {{ room.room_type }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if room.status == 'vacant' %}
+                            <span class="badge bg-success">空房</span>
+                            {% elif room.status == 'occupied' %}
+                            <span class="badge bg-info">已入住</span>
+                            {% elif room.status == 'cleaning' %}
+                            <span class="badge bg-warning">清扫中</span>
+                            {% elif room.status == 'maintenance' %}
+                            <span class="badge bg-danger">维修中</span>
+                            {% elif room.status == 'checked' %}
+                            <span class="badge bg-primary">已检查</span>
+                            {% else %}
+                            <span class="badge bg-secondary">{{ room.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ room.last_cleaned.strftime('%Y-%m-%d %H:%M') if room.last_cleaned else '-' }}</td>
+                        <td>{{ room.last_checked.strftime('%Y-%m-%d %H:%M') if room.last_checked else '-' }}</td>
+                        <td>
+                            <div class="btn-group">
+                                <a href="{{ url_for('main.room_detail', id=room.id) }}" class="btn btn-sm btn-outline-info">
+                                    <i class="bi bi-eye"></i> 查看
+                                </a>
+                                {% if current_user.role in ['admin', 'manager'] %}
+                                <a href="{{ url_for('main.edit_room', id=room.id) }}" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-pencil"></i> 编辑
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal fade" id="addRoomModal" tabindex="-1" aria-labelledby="addRoomModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('main.add_room') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="addRoomModalLabel">添加房间</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="room_number" class="form-label">房间号</label>
+                        <input type="text" class="form-control" id="room_number" name="room_number" required placeholder="例如: 101">
+                    </div>
+                    <div class="mb-3">
+                        <label for="floor" class="form-label">楼层</label>
+                        <input type="number" class="form-control" id="floor" name="floor" required placeholder="例如: 1">
+                    </div>
+                    <div class="mb-3">
+                        <label for="room_type" class="form-label">房间类型</label>
+                        <select class="form-select" id="room_type" name="room_type" required>
+                            <option value="single">单人房</option>
+                            <option value="double">双人房</option>
+                            <option value="suite">套房</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="notes" class="form-label">备注</label>
+                        <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="可选"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="submit" class="btn btn-primary">添加</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
